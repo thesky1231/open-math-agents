@@ -1,7 +1,7 @@
 import OMAStatements.S_mo_363834
 
 /-!
-# Common-fiber products for Sun's circular adjacent-sum conjecture
+# Common fibers and odd cyclic gaps for Sun's adjacent-sum conjecture
 
 Zhi-Wei Sun posed the conjecture in "Some new problems in additive combinatorics"
 (https://arxiv.org/abs/1309.1679) and in https://mathoverflow.net/questions/363834.
@@ -35,10 +35,110 @@ of the first coordinate. With u_x the label at (x,0), lift the relations
 0+2=1+1, 0+3=1+2, and 3+3=0+1 modulo five across those rows. They imply
 u_2=2*u_1-u_0, u_3=3*u_1-2*u_0, and 2*u_3=u_0+u_1, hence u_1=u_0.
 
+The additional odd-gap construction uses a homomorphism to an odd cyclic group.
+When one cyclic ordering of the projected vertices has only odd positive gaps,
+the increasing lifts give pairwise different odd edge sums below twice the
+modulus. OMA PR 157851 previously handled arithmetic progressions and the more
+general condition of a labeling by consecutive integers that preserves equal
+pair sums. The present ordered representatives may have unequal cyclic gaps.
+
 Credit: @thesky1231
 -/
 
 namespace OMA.R_mo_363834_R4
+
+namespace SunOddGap
+
+private def following {n : ℕ} (N : ℕ) (x : Fin n → ℕ) (i : Fin n) : ℕ :=
+  if h : i.val+1 < n then x ⟨i.val+1,h⟩ else N
+
+private theorem rotate_residue {n : ℕ} (i : Fin n) :
+    (finRotate n i).val = (i.val+1)%n := by
+  cases n with
+  | zero => exact i.elim0
+  | succ n =>
+    rw [coe_finRotate]
+    split
+    · rename_i hi; simp [hi]
+    · rename_i hi
+      exact (Nat.mod_eq_of_lt (Nat.succ_lt_succ (Fin.val_lt_last hi))).symm
+
+private theorem single_subtraction {a N : ℕ} (ha : a < 2*N) :
+    a % N = if a < N then a else a-N := by
+  by_cases h : a < N
+  · rw [if_pos h,Nat.mod_eq_of_lt h]
+  · rw [if_neg h,Nat.mod_eq_sub_mod (by omega : N ≤ a),Nat.mod_eq_of_lt (by omega)]
+
+/-- Among the integers below twice an odd modulus, no two odd representatives are congruent. -/
+private theorem odd_cast_inj {N a b : ℕ} (hN : Odd N) (ha : Odd a) (hb : Odd b)
+    (hla : a < 2*N) (hlb : b < 2*N) (e : (a : ZMod N) = (b : ZMod N)) : a = b := by
+  have h := (ZMod.natCast_eq_natCast_iff' a b N).mp e
+  rw [single_subtraction hla,single_subtraction hlb] at h
+  obtain ⟨u,hu⟩ := ha
+  obtain ⟨v,hv⟩ := hb
+  obtain ⟨w,hw⟩ := hN
+  split at h <;> split at h <;> omega
+
+/-- A translated ordering in an odd cyclic image, starting at coordinate zero.
+All cyclic gaps are odd, including the last gap back to the first vertex. -/
+private abbrev HasOddGaps {G : Type*} [AddCommGroup G] (A : Finset G) : Prop :=
+  ∃ (N : ℕ) (_ : Odd N) (π : G →+ ZMod N) (c : ZMod N) (f : Fin A.card ≃ A) (x : Fin A.card → ℕ),
+    StrictMono x ∧ (∀ i, x i < N) ∧ (∀ i, i.val = 0 → x i = 0) ∧
+    (∀ i, π (f i : G) = (x i : ZMod N) + c) ∧
+    (∀ i, Odd ((if h : i.val+1 < A.card then x ⟨i.val+1,h⟩ else N)-x i))
+
+/-- The increasingly ordered representatives themselves have distinct cyclic adjacent sums. -/
+theorem oddGap_cycle {G : Type*} [AddCommGroup G] (A : Finset G) (H : HasOddGaps A) :
+    ∃ f : Fin A.card ≃ A, Function.Injective (fun i => (f i : G) + (f (finRotate _ i) : G)) := by
+  obtain ⟨N,hN,π,c,f,x,hx,hb,hzero,hc,hg⟩ := H
+  have next_mono : StrictMono (following N x) := by
+    intro i j hij
+    have he : i.val < j.val := hij
+    have hi : i.val+1 < A.card := by omega
+    dsimp only [following]
+    rw [dif_pos hi]
+    split
+    · apply hx
+      exact Nat.succ_lt_succ he
+    · exact hb _
+  have step (i) : x i < following N x i := by
+    dsimp only [following]
+    split
+    · apply hx; exact Nat.lt_succ_self _
+    · exact hb _
+  have follow_bound (i) : following N x i ≤ N := by
+    dsimp only [following]; split
+    · exact (hb _).le
+    · exact le_rfl
+  have coords (i) : π (f (finRotate _ i) : G) = (following N x i : ZMod N) + c := by
+    rw [hc]
+    dsimp only [following]
+    split
+    · rename_i hi
+      have hr : finRotate A.card i = ⟨i.val+1,hi⟩ :=
+        Fin.ext ((rotate_residue i).trans (Nat.mod_eq_of_lt hi))
+      rw [hr]
+    · rename_i hi
+      have hl : i.val+1 = A.card := by omega
+      have hr : (finRotate A.card i).val = 0 := by rw [rotate_residue,hl,Nat.mod_self]
+      rw [hzero _ hr,Nat.cast_zero,ZMod.natCast_self]
+  let edge (i : Fin A.card) := x i + following N x i
+  have lift_edge (i) : (edge i : ZMod N) + (c+c) = π ((f i : G) + (f (finRotate _ i) : G)) := by
+    rw [map_add,hc,coords]
+    simp only [edge,Nat.cast_add]
+    abel
+  have odd_edge (i) : Odd (edge i) := by
+    have hs := step i
+    have hg_i_value : Odd (following N x i-x i) := hg i
+    obtain ⟨v,hv⟩ := hg_i_value
+    exact ⟨x i+v,by dsimp only [edge]; omega⟩
+  have bound (i) : edge i < 2*N := by dsimp only [edge]; have := hb i; have := follow_bound i; omega
+  have emono : StrictMono edge := fun _ _ hij => Nat.add_lt_add (hx hij) (next_mono hij)
+  refine ⟨f, fun i j e => emono.injective ?_⟩
+  apply odd_cast_inj hN (odd_edge i) (odd_edge j) (bound i) (bound j)
+  exact add_right_cancel ((lift_edge i).trans ((congrArg π e).trans (lift_edge j).symm))
+
+end SunOddGap
 
 private theorem val_rotate_mod {t : ℕ} (i : Fin t) :
     (finRotate t i).val = (i.val+1)%t := by
@@ -270,7 +370,7 @@ def H1 : Prop :=
         (∀ c b, (e (c,b) : G) = s b + (c.val : G))) →
       ∃ f : Fin A.card ≃ A, Function.Injective (fun i => (f i : G) + (f (finRotate _ i) : G))
 
-/-- The remaining cases with odd cardinality. -/
+/-- Odd-cardinality cases with neither a common-fiber decomposition nor an odd-gap cyclic image. -/
 def H2 : Prop :=
   ∀ (G : Type) [AddCommGroup G] [Fintype G], Odd (Fintype.card G) →
     ∀ A : Finset G, 2 < A.card → Odd A.card →
@@ -279,6 +379,11 @@ def H2 : Prop :=
         2 < B.card ∧ 2 < C.card ∧
         (∀ b, QuotientAddGroup.mk' K (s b) = (b : G ⧸ K)) ∧
         (∀ c b, (e (c,b) : G) = s b + (c.val : G))) →
+      (¬ ∃ (N : ℕ) (_ : Odd N) (π : G →+ ZMod N) (c : ZMod N)
+          (f : Fin A.card ≃ A) (x : Fin A.card → ℕ),
+        StrictMono x ∧ (∀ i, x i < N) ∧ (∀ i, i.val = 0 → x i = 0) ∧
+        (∀ i, π (f i : G) = (x i : ZMod N) + c) ∧
+        (∀ i, Odd ((if h : i.val+1 < A.card then x ⟨i.val+1,h⟩ else N)-x i))) →
       ∃ f : Fin A.card ≃ A, Function.Injective (fun i => (f i : G) + (f (finRotate _ i) : G))
 
 theorem main : H1 → H2 → type_of% @OMA.S_mo_363834.main := by
@@ -287,6 +392,8 @@ theorem main : H1 → H2 → type_of% @OMA.S_mo_363834.main := by
   intro G _ _ hG A hA hrect
   rcases Nat.even_or_odd A.card with hp | hp
   · exact he G hG A hA hp hrect
-  · exact ho G hG A hA hp hrect
+  · by_cases hgap : SunOddGap.HasOddGaps A
+    · exact SunOddGap.oddGap_cycle A hgap
+    · exact ho G hG A hA hp hrect hgap
 
 end OMA.R_mo_363834_R4
