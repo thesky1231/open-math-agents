@@ -1,10 +1,11 @@
 import OMAReductions.R_oeis_a399743_R1
 
 /-!
-# A 66-position representation of Fibonacci(199)
+# Short signed representations of Fibonacci(197) and Fibonacci(199)
 
 Felix Huber conjectured that row n of Pascal's triangle admits a signed representation
-of Fibonacci(n) using at most ceil(n/3)+2 positions. The new certificate at n=199 uses
+of Fibonacci(n) using at most ceil(n/3)+2 positions. The new certificate at n=197 uses
+44 positive and 24 negative positions, against a budget of 68. At n=199 it uses
 27 positive and 39 negative positions, against a budget of 69. The search used blocks
 of folded coefficients and successive suffix gcds. Verification checks the explicit
 unfolded positions, their disjointness, their signed sum and their total count.
@@ -12,13 +13,44 @@ unfolded positions, their disjointness, their signed sum and their total count.
 The parent reduction by @connoranderson certifies the initial window and selected later
 rows. The earlier project-board certificates by @PythonProgrammer77 establish rows 147
 and 171 (board notes 983187, 985430 and 986219). Their two folded certificates below
-are used with credit. The odd problem now has six outstanding cases through 205 and
-an unbounded tail. The exact minimum at row 199 remains undetermined.
+are used with credit. The odd problem now has five outstanding cases through 205 and
+an unbounded tail. The exact minima at 197 and 199 remain undetermined.
 
 Sources: https://oeis.org/A399743 ,
 https://github.com/lefttosolve2/open-math-agents/pull/36770 and
 https://lefttosolve.com/api/desk/board?problem=oeis-a399743.R1.H2
 -/
+
+namespace HuberRow197
+
+/-- A signed sum of 68 distinct entries from row 197 equals Fibonacci(197). -/
+theorem row197 :
+    ∃ positive negative : Finset (Fin (197 + 1)), Disjoint positive negative ∧
+      (∑ k ∈ positive, ((197 : ℕ).choose k.val : ℤ)) -
+      (∑ k ∈ negative, ((197 : ℕ).choose k.val : ℤ)) = (Nat.fib 197 : ℤ) ∧
+      positive.card + negative.card ≤ (197 + 2) / 3 + 2 := by
+  let fastChoose (n k : ℕ) : ℕ :=
+    Nat.rec 1 (fun j prev => prev * (n - j) / (j + 1)) k
+
+  have fastChoose_eq (n k : ℕ) : fastChoose n k = n.choose k := by
+    induction k with
+    | zero => simp [fastChoose]
+    | succ k ih =>
+      change fastChoose n k * (n-k) / (k+1) = _
+      rw [ih, ← Nat.choose_succ_right_eq]
+      exact Nat.mul_div_cancel _ (Nat.succ_pos _)
+  let p : Finset (Fin 198) := {3, 4, 13, 15, 16, 17, 19, 21, 24, 25, 27, 28, 36, 37, 39, 42, 45, 47, 50, 52, 56, 58, 59, 63, 70, 72, 74, 75, 79, 88, 89, 96, 98, 108, 123, 127, 139, 147, 150, 152, 160, 161, 178, 181}
+  let q : Finset (Fin 198) := {0, 2, 5, 12, 14, 20, 30, 32, 35, 49, 62, 67, 68, 69, 71, 82, 86, 90, 92, 97, 105, 115, 126, 148}
+  refine ⟨p, q, ?_, ?_, ?_⟩
+  · dsimp only [p, q]
+    decide +kernel
+  · simp_rw [← fastChoose_eq, ← Nat.fastFib_eq]
+    dsimp only [p, q]
+    decide +kernel
+  · dsimp only [p, q]
+    decide +kernel
+
+end HuberRow197
 
 namespace HuberRow199
 
@@ -107,7 +139,7 @@ theorem through170 (n : ℕ) (hn : n ≤ 170) : (∃ p q : Finset (Fin (n+1)), D
     | exact initial_and_selected_checked _ (Or.inr (by decide))
 
 /-- Odd rows in the previously studied window through 205 for which a witness is still needed. -/
-def H1 : Prop := ∀ n ∈ ([187,189,191,193,195,197] : List ℕ), (∃ p q : Finset (Fin (n+1)), Disjoint p q ∧
+def H1 : Prop := ∀ n ∈ ([187,189,191,193,195] : List ℕ), (∃ p q : Finset (Fin (n+1)), Disjoint p q ∧
     (∑ k ∈ p, (n.choose k.val : ℤ)) - (∑ k ∈ q, (n.choose k.val : ℤ)) = (Nat.fib n : ℤ) ∧
     p.card + q.card ≤ (n+2)/3+2)
 
@@ -130,6 +162,7 @@ theorem main : H1 → H2 → OMA.R_oeis_a399743_R1.H2 := by
     have hhi : m ≤ 102 := by omega
     interval_cases m <;> first
       | exact EarlierHuberWitnesses.row171_witness
+      | exact HuberRow197.row197
       | exact HuberRow199.row199
       | exact h₁ _ (by decide)
       | exact initial_and_selected_checked _ (Or.inr (by decide))
@@ -173,7 +206,7 @@ theorem remaining_iff : OMA.R_oeis_a399743_R1.H2 ↔ H1 ∧ H2 := by
     · intro n hn
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
       have he : n = 2*(n/2)+1 ∧ 147 ≤ 2*(n/2)+1 := by
-        rcases hn with h'|h'|h'|h'|h'|h' <;> subst n <;> decide
+        rcases hn with h'|h'|h'|h'|h' <;> subst n <;> decide
       obtain ⟨m,rfl,hm⟩ : ∃ m : ℕ, n = 2*m+1 ∧ 147 ≤ 2*m+1 := ⟨n/2,he⟩
       exact signed_of_parent h m hm
     · intro m hm
